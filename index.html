@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prompt 拆分组装工具</title>
+<style>
+/* ── Reset ─────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #ffffff;
+  --surface: #f8f9fa;
+  --surface2: #e9ecef;
+  --border: #dee2e6;
+  --text: #212529;
+  --text2: #495057;
+  --text3: #868e96;
+  --accent: #4263eb;
+  --accent2: #5c7cfa;
+  --green: #2b8a3e;
+  --red: #e03131;
+  --yellow: #f08c00;
+  --radius: 8px;
+  --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'Cascadia Code', 'Fira Code', 'JetBrains Mono', monospace;
+}
+
+:root[data-theme="dark"] {
+  --bg: #1e1e2e;
+  --surface: #2a2a3c;
+  --surface2: #33334a;
+  --border: #3e3e56;
+  --text: #cdd6f4;
+  --text2: #a6adc8;
+  --text3: #6c7086;
+  --accent: #89b4fa;
+  --accent2: #b4befe;
+  --green: #a6e3a1;
+  --red: #f38ba8;
+  --yellow: #f9e2af;
+}
+
+html, body { height: 100%; }
+
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  grid-template-rows: 1fr;
+  overflow: hidden;
+}
+
+/* ── Left Panel ────────────────────────────────────────── */
+#left {
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  user-select: none;
+}
+
+#left-header {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+#search {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+#search:focus { border-color: var(--accent); }
+#search::placeholder { color: var(--text3); }
+
+#left-toolbar {
+  display: flex;
+  gap: 6px;
+}
+
+.btn-sm {
+  flex: 1;
+  padding: 5px 0;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface2);
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.btn-sm:hover { background: var(--border); }
+
+#theme-toggle {
+  width: 32px; flex: none; font-size: 14px;
+  padding: 5px 0; line-height: 1;
+}
+
+#tree-wrap {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 0;
+}
+
+#tree { padding: 0 6px; }
+
+/* snippet tree items */
+.tree-folder, .tree-file {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+  transition: background 0.1s;
+  white-space: nowrap;
+}
+.tree-folder:hover, .tree-file:hover { background: var(--surface2); }
+.tree-file.active { background: var(--accent); color: var(--bg); font-weight: 600; }
+
+.tree-folder .icon { color: var(--yellow); font-size: 14px; }
+.tree-file .icon { color: var(--text2); font-size: 13px; }
+
+.tree-children { padding-left: 16px; }
+.tree-children.collapsed { display: none; }
+
+.tree-actions {
+  margin-left: auto;
+  display: none;
+  gap: 2px;
+}
+.tree-file:hover .tree-actions,
+.tree-folder:hover .tree-actions { display: flex; }
+.tree-act {
+  background: none; border: none; color: var(--text3);
+  cursor: pointer; font-size: 12px; padding: 0 3px; border-radius: 3px;
+}
+.tree-act:hover { color: var(--red); background: rgba(243,139,168,.15); }
+
+/* history section */
+#history-divider {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 0;
+}
+
+#history-header {
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--text3);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#history-wrap {
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+#history { padding: 0 6px 12px; }
+
+.hist-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+  transition: background 0.1s;
+}
+.hist-item:hover { background: var(--surface2); }
+.hist-item.active { background: var(--accent); color: var(--bg); }
+.hist-item .icon { color: var(--text2); font-size: 13px; }
+.hist-item .hist-actions { margin-left: auto; display: none; }
+.hist-item:hover .hist-actions { display: flex; }
+
+/* ── Right Panel ───────────────────────────────────────── */
+#right {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#editor-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+}
+
+#editor-pane, #preview-pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+}
+
+#editor-pane {
+  border-right: 1px solid var(--border);
+}
+
+.pane-header {
+  padding: 6px 14px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text2);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+#editor {
+  flex: 1;
+  width: 100%;
+  padding: 14px;
+  border: none;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 14px;
+  line-height: 1.6;
+  resize: none;
+  outline: none;
+  tab-size: 4;
+}
+#editor::placeholder { color: var(--text3); }
+
+#preview {
+  flex: 1;
+  padding: 14px;
+  overflow-y: auto;
+  font-family: var(--mono);
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--bg);
+}
+
+/* split divider (drag to resize) */
+#split-divider {
+  width: 4px;
+  background: var(--border);
+  cursor: col-resize;
+  flex-shrink: 0;
+  transition: background 0.15s;
+}
+#split-divider:hover, #split-divider.dragging {
+  background: var(--accent);
+}
+
+/* syntax highlighting in preview */
+.preview-ref { color: var(--accent); font-weight: 600; }
+.preview-err { color: var(--red); font-weight: 600; }
+.preview-filename {
+  display: block;
+  font-size: 11px;
+  color: var(--text3);
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+#statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 16px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text3);
+  min-height: 32px;
+}
+
+#statusbar .right-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.btn {
+  padding: 5px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface2);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 12px;
+  font-family: var(--font);
+  transition: background 0.15s;
+}
+.btn:hover { background: var(--border); }
+.btn.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+.btn.primary:hover { background: var(--accent2); }
+.btn.danger { color: var(--red); border-color: var(--red); }
+.btn.danger:hover { background: var(--red); color: var(--bg); }
+
+/* ── Context Menu ──────────────────────────────────────── */
+#ctx-menu {
+  display: none;
+  position: fixed;
+  z-index: 1000;
+  min-width: 160px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0,0,0,.4);
+  overflow: hidden;
+}
+.ctx-item {
+  display: block;
+  width: 100%;
+  padding: 8px 14px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--font);
+}
+.ctx-item:hover { background: var(--surface2); }
+.ctx-item.danger { color: var(--red); }
+.ctx-divider {
+  height: 0; border: none; border-top: 1px solid var(--border); margin: 4px 0;
+}
+
+/* ── Toast ──────────────────────────────────────────────── */
+#toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  padding: 10px 20px;
+  border-radius: var(--radius);
+  font-size: 13px;
+  color: var(--bg);
+  background: var(--green);
+  opacity: 0;
+  transform: translateY(10px);
+  transition: all 0.25s;
+  pointer-events: none;
+  z-index: 2000;
+}
+#toast.show { opacity: 1; transform: translateY(0); }
+#toast.err { background: var(--red); }
+
+/* ── Modal ──────────────────────────────────────────────── */
+.modal-bg {
+  display: none;
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,.5);
+  z-index: 3000;
+  align-items: center; justify-content: center;
+}
+.modal-bg.show { display: flex; }
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  min-width: 320px;
+}
+.modal h3 { font-size: 15px; margin-bottom: 14px; }
+.modal label { display: block; font-size: 12px; color: var(--text2); margin-bottom: 4px; }
+.modal input {
+  width: 100%; padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: var(--radius); background: var(--bg); color: var(--text);
+  font-size: 13px; outline: none; font-family: var(--font); margin-bottom: 12px;
+}
+.modal input:focus { border-color: var(--accent); }
+.modal .btns { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* ── Scrollbar ──────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text3); }
+</style>
+</head>
+<body>
+
+<!-- ── Left Panel ────────────────────────────────────────── -->
+<div id="left">
+  <div id="left-header">
+    <input type="text" id="search" placeholder="🔍  搜索零件..." autocomplete="off">
+    <div id="left-toolbar">
+      <button class="btn-sm" id="btn-new-file" title="新建零件">＋ 零件</button>
+      <button class="btn-sm" id="btn-new-folder" title="新建分类">📁 分类</button>
+      <button class="btn-sm" id="theme-toggle" title="切换主题">🌙</button>
+    </div>
+  </div>
+  <div id="tree-wrap">
+    <div id="tree"></div>
+  </div>
+  <hr id="history-divider">
+  <div id="history-header">📋 历史结果</div>
+  <div id="history-wrap">
+    <div id="history"></div>
+  </div>
+</div>
+
+<!-- ── Right Panel ───────────────────────────────────────── -->
+<div id="right">
+  <div id="editor-wrap">
+    <div id="editor-pane">
+      <div class="pane-header">📝 Edit</div>
+      <textarea id="editor" placeholder="在此编辑... 使用 {{> 零件名 }} 引用其他零件"></textarea>
+    </div>
+    <div id="split-divider"></div>
+    <div id="preview-pane">
+      <div class="pane-header">👁 Preview</div>
+      <div id="preview"></div>
+    </div>
+  </div>
+  <div id="statusbar">
+    <span id="status-file">未选择文件</span>
+    <div class="right-btns">
+      <button class="btn" id="btn-save" title="Ctrl+S">💾 保存</button>
+      <button class="btn" id="btn-save-result">📥 存为结果</button>
+      <button class="btn danger" id="btn-delete">🗑 删除</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Context Menu ──────────────────────────────────────── -->
+<div id="ctx-menu">
+  <button class="ctx-item" id="ctx-insert-ref">📎 插入引用...</button>
+  <button class="ctx-item" id="ctx-extract">✂️ 抽取为零件</button>
+</div>
+
+<!-- ── Modal ─────────────────────────────────────────────── -->
+<div class="modal-bg" id="modal-bg">
+  <div class="modal" id="modal">
+    <h3 id="modal-title"></h3>
+    <div id="modal-body"></div>
+    <div class="btns" id="modal-btns"></div>
+  </div>
+</div>
+
+<!-- ── Toast ─────────────────────────────────────────────── -->
+<div id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// State
+// ═══════════════════════════════════════════════════════════════
+const state = {
+  snippets: {},            // { '角色/code.md': 'content', ... }
+  results: {},             // { 'v1.md': 'content', ... }
+  dirs: [],                // ['角色', '约束/xxx', ...]
+  currentFile: null,       // 'main.md' or '角色/code.md'
+  currentContent: '',      // textarea content
+  searchQuery: '',
+  currentResult: null,     // 'v1.md'
+  collapsedDirs: {},       // { '角色': true }
+};
+
+// ═══════════════════════════════════════════════════════════════
+// DOM refs
+// ═══════════════════════════════════════════════════════════════
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => document.querySelectorAll(sel);
+
+const dom = {
+  search: $('#search'),
+  tree: $('#tree'),
+  history: $('#history'),
+  editor: $('#editor'),
+  preview: $('#preview'),
+  statusFile: $('#status-file'),
+  divider: $('#split-divider'),
+  modalBg: $('#modal-bg'),
+  modal: $('#modal'),
+  modalTitle: $('#modal-title'),
+  modalBody: $('#modal-body'),
+  modalBtns: $('#modal-btns'),
+  toast: $('#toast'),
+  ctxMenu: $('#ctx-menu'),
+};
+
+// ═══════════════════════════════════════════════════════════════
+// Toast
+// ═══════════════════════════════════════════════════════════════
+let toastTimer;
+function toast(msg, isErr = false) {
+  clearTimeout(toastTimer);
+  dom.toast.textContent = msg;
+  dom.toast.className = 'show' + (isErr ? ' err' : '');
+  toastTimer = setTimeout(() => dom.toast.className = '', 2000);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Modal helpers
+// ═══════════════════════════════════════════════════════════════
+function showModal(title, bodyHtml, btns) {
+  dom.modalTitle.textContent = title;
+  dom.modalBody.innerHTML = bodyHtml;
+  dom.modalBtns.innerHTML = btns.map(b =>
+    `<button class="btn${b.primary ? ' primary' : ''}${b.danger ? ' danger' : ''}" id="modal-btn-${b.id}">${b.label}</button>`
+  ).join('');
+  dom.modalBg.classList.add('show');
+  // bind buttons
+  btns.forEach(b => {
+    const el = $(`#modal-btn-${b.id}`);
+    if (el) el.addEventListener('click', () => {
+      if (!b.onClick || b.onClick() !== false) closeModal();
+    });
+  });
+}
+function closeModal() { dom.modalBg.classList.remove('show'); }
+
+// ═══════════════════════════════════════════════════════════════
+// API
+// ═══════════════════════════════════════════════════════════════
+async function api(method, path, body) {
+  try {
+    const opts = { method };
+    if (body) {
+      opts.headers = { 'Content-Type': 'application/json' };
+      opts.body = JSON.stringify(body);
+    }
+    const res = await fetch(path, opts);
+    const data = await res.json();
+    return data;
+  } catch (e) {
+    console.error('API error:', method, path, e);
+    return { ok: false, error: '网络或解析错误: ' + e.message };
+  }
+}
+
+async function loadAll() {
+  const [sucai, dirs, results] = await Promise.all([
+    api('GET', '/api/load'),
+    api('GET', '/api/dirs'),
+    api('GET', '/api/load-results'),
+  ]);
+  if (sucai.ok) state.snippets = sucai.data;
+  if (dirs.ok) state.dirs = dirs.data;
+  if (results.ok) state.results = results.data;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Template expansion (client-side)
+// ═══════════════════════════════════════════════════════════════
+function expandTemplate(content, visited = new Set()) {
+  if (visited.size > 20) return '[Error: 嵌套层级过深]';
+
+  return content.replace(/{{>\s*([^}]+?)\s*}}/g, (match, ref) => {
+    const refTrimmed = ref.trim();
+    const key = refTrimmed + '.md';
+
+    if (visited.has(key)) return `[Error: 循环引用 → ${refTrimmed}]`;
+    if (!(key in state.snippets)) return `[Error: 零件不存在 → ${refTrimmed}]`;
+
+    visited.add(key);
+    const expanded = expandTemplate(state.snippets[key], visited);
+    visited.delete(key);
+    return expanded;
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Check if content has circular reference (before saving)
+// Returns error message or null
+// ═══════════════════════════════════════════════════════════════
+function findCircularError(content) {
+  // Temporarily swap in the new content for currentFile so expandTemplate
+  // uses the editor version instead of the disk version
+  const backup = state.currentFile ? state.snippets[state.currentFile] : null;
+  if (state.currentFile) state.snippets[state.currentFile] = content;
+  const expanded = expandTemplate(content);
+  if (backup !== null) state.snippets[state.currentFile] = backup;
+  const m = expanded.match(/\[Error:\s*循环引用\s*→\s*(.+?)\]/);
+  return m ? m[0] : null;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Highlight references in preview (render {{> xxx}} as styled)
+// ═══════════════════════════════════════════════════════════════
+function renderPreview(content) {
+  const expanded = expandTemplate(content);
+  // highlight remaining {{> }} tags and error messages
+  let html = expanded
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/{{>\s*([^}]+?)\s*}}/g, '<span class="preview-ref">{{&gt; $1}}</span>')
+    .replace(/\[Error:[^\]]+\]/g, '<span class="preview-err">$&</span>');
+  return html;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Build tree data from snippets
+// ═══════════════════════════════════════════════════════════════
+function buildTreeData() {
+  const root = { dirs: {}, files: [] };
+  // Build from snippet file paths
+  const paths = Object.keys(state.snippets).sort();
+  for (const p of paths) {
+    const parts = p.split('/');
+    let node = root;
+    for (let i = 0; i < parts.length; i++) {
+      if (i === parts.length - 1) {
+        node.files.push(parts[i]);
+      } else {
+        if (!node.dirs[parts[i]]) {
+          node.dirs[parts[i]] = { dirs: {}, files: [] };
+        }
+        node = node.dirs[parts[i]];
+      }
+    }
+  }
+  // Add empty directories from /api/dirs
+  for (const d of (state.dirs || [])) {
+    const parts = d.split('/');
+    let node = root;
+    for (let i = 0; i < parts.length; i++) {
+      if (!node.dirs[parts[i]]) {
+        node.dirs[parts[i]] = { dirs: {}, files: [] };
+      }
+      node = node.dirs[parts[i]];
+    }
+  }
+  return root;
+}
+
+// Check if a tree node or any of its children matches search
+function nodeMatchesSearch(node, dirPath, query) {
+  // check the directory name itself
+  if (dirPath && dirPath.toLowerCase().includes(query)) return true;
+  // check files
+  for (const f of node.files) {
+    const full = dirPath ? dirPath + '/' + f : f;
+    if (full.toLowerCase().includes(query)) return true;
+  }
+  // check subdirs
+  for (const [name, sub] of Object.entries(node.dirs)) {
+    const full = dirPath ? dirPath + '/' + name : name;
+    if (full.toLowerCase().includes(query)) return true;
+    if (nodeMatchesSearch(sub, full, query)) return true;
+  }
+  return false;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Render tree
+// ═══════════════════════════════════════════════════════════════
+function renderTree() {
+  const data = buildTreeData();
+  const q = state.searchQuery.toLowerCase();
+
+  function renderNode(node, parentPath = '') {
+    let html = '';
+    // dirs
+    for (const [name, sub] of Object.entries(node.dirs)) {
+      const dirPath = parentPath ? parentPath + '/' + name : name;
+      if (q && !nodeMatchesSearch(sub, dirPath, q)) continue;
+      const collapsed = state.collapsedDirs[dirPath];
+      html += `<div class="tree-folder" data-dir="${dirPath}" title="${dirPath}">
+        <span class="icon">${collapsed ? '📁' : '📂'}</span>${name}
+        <span class="tree-actions">
+          <button class="tree-act" data-action="new-file" data-dir="${dirPath}" title="在此新建零件">＋</button>
+          <button class="tree-act" data-action="delete-dir" data-dir="${dirPath}" title="删除分类">✕</button>
+        </span>
+      </div>`;
+      html += `<div class="tree-children${collapsed ? ' collapsed' : ''}">${renderNode(sub, dirPath)}</div>`;
+    }
+    // files
+    for (const f of node.files) {
+      const full = parentPath ? parentPath + '/' + f : f;
+      if (q && !full.toLowerCase().includes(q)) continue;
+      const cls = state.currentFile === full ? ' active' : '';
+      html += `<div class="tree-file${cls}" data-file="${full}" title="${full}">
+        <span class="icon">📄</span>${f.replace('.md', '')}
+        <span class="tree-actions">
+          <button class="tree-act" data-action="delete-file" data-file="${full}" title="删除">✕</button>
+        </span>
+      </div>`;
+    }
+    return html;
+  }
+
+  dom.tree.innerHTML = renderNode(data) || '<div style="padding:16px;color:var(--text3);font-size:13px;text-align:center">暂无零件<br><br>点击 ＋ 新建</div>';
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Render history
+// ═══════════════════════════════════════════════════════════════
+function renderHistory() {
+  const names = Object.keys(state.results).sort().reverse();
+  dom.history.innerHTML = names.map(n => {
+    const cls = state.currentResult === n ? ' active' : '';
+    return `<div class="hist-item${cls}" data-result="${n}" title="${n}">
+      <span class="icon">📄</span>${n.replace('.md', '')}
+      <span class="hist-actions">
+        <button class="tree-act" data-action="delete-result" data-result="${n}" title="删除">✕</button>
+      </span>
+    </div>`;
+  }).join('') || '<div style="padding:8px;color:var(--text3);font-size:12px;text-align:center">暂无结果</div>';
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Select file
+// ═══════════════════════════════════════════════════════════════
+function selectFile(filePath) {
+  state.currentFile = filePath;
+  state.currentResult = null;
+  state.currentContent = state.snippets[filePath] || '';
+  dom.editor.value = state.currentContent;
+  dom.statusFile.textContent = filePath || '未选择文件';
+  updatePreview();
+  renderAll();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Select result
+// ═══════════════════════════════════════════════════════════════
+function selectResult(name) {
+  state.currentResult = name;
+  state.currentFile = null;
+  state.currentContent = '';
+  dom.editor.value = '';
+  const content = state.results[name] || '';
+  dom.preview.innerHTML = (name ? `<span class="preview-filename">📋 ${name}</span>` : '') + renderPreview(content);
+  dom.statusFile.textContent = '结果: ' + name;
+  renderAll();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Update preview (auto-expand from editor content)
+// ═══════════════════════════════════════════════════════════════
+function updatePreview() {
+  const content = state.currentFile
+    ? dom.editor.value
+    : (state.currentResult ? state.results[state.currentResult] || '' : dom.editor.value);
+  const label = state.currentFile
+    ? `📄 ${state.currentFile}`
+    : (state.currentResult ? `📋 ${state.currentResult}` : '');
+  dom.preview.innerHTML = (label ? `<span class="preview-filename">${label}</span>` : '') + renderPreview(content);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Render all
+// ═══════════════════════════════════════════════════════════════
+function renderAll() {
+  renderTree();
+  renderHistory();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Save
+// ═══════════════════════════════════════════════════════════════
+async function save() {
+  if (!state.currentFile) {
+    toast('请先选择一个零件', true);
+    return;
+  }
+  const content = dom.editor.value;
+
+  // Check circular reference before saving
+  const circularErr = findCircularError(content);
+  if (circularErr) {
+    const detail = circularErr.replace('[Error: 循环引用 → ', '').replace(']', '');
+    showModal('⚠️ 检测到循环引用', `
+      <p style="font-size:13px;line-height:1.6;margin-bottom:8px">
+        当前零件通过 <code style="background:var(--surface2);padding:1px 4px;border-radius:3px">{{> }}</code> 引用链条最终引用了自己：
+      </p>
+      <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px 14px;font-family:var(--mono);font-size:13px;color:var(--red);margin-bottom:12px">
+        循环路径涉及：<strong>${detail}</strong>
+      </div>
+      <p style="font-size:12px;color:var(--text3)">请修改引用关系后再保存。</p>
+    `, [
+      { id: 'ok', label: '好的，我去修改', primary: true },
+    ]);
+    return;
+  }
+
+  const data = { ...state.snippets };
+  data[state.currentFile] = content;
+
+  const res = await api('POST', '/api/save', { data });
+  if (res.ok) {
+    state.snippets = data;
+    state.currentContent = content;
+    toast('已保存 ✓');
+  } else {
+    toast('保存失败: ' + res.error, true);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Save as result
+// ═══════════════════════════════════════════════════════════════
+async function saveResult() {
+  const content = state.currentFile
+    ? expandTemplate(state.snippets[state.currentFile] || '')
+    : expandTemplate(dom.editor.value);
+
+  // 结果文件名不含子目录路径（如 角色/code → 角色_code_v...）
+  const baseName = state.currentFile
+    ? state.currentFile.replace('.md', '').replace(/\//g, '_')
+    : '';
+  const name = state.currentFile
+    ? baseName + '_v' + Date.now().toString(36)
+    : 'result_' + Date.now().toString(36);
+
+  const res = await api('POST', '/api/save-result', { name, content });
+  if (res.ok) {
+    const results = await api('GET', '/api/load-results');
+    if (results.ok) state.results = results.data;
+    renderHistory();
+    toast('已存为结果 ✓');
+  } else {
+    toast('保存失败: ' + res.error, true);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Delete snippet
+// ═══════════════════════════════════════════════════════════════
+async function deleteSnippet(path) {
+  const res = await api('POST', '/api/delete-sucai', { path });
+  if (res.ok) {
+    delete state.snippets[path];
+    if (state.currentFile === path) {
+      state.currentFile = null;
+      state.currentContent = '';
+      dom.editor.value = '';
+      dom.statusFile.textContent = '未选择文件';
+    }
+    await loadAll();
+    renderAll();
+    toast('已删除 ✓');
+  } else {
+    toast('删除失败: ' + res.error, true);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Delete result
+// ═══════════════════════════════════════════════════════════════
+async function deleteResult(name) {
+  const res = await api('POST', '/api/delete-result', { name });
+  if (res.ok) {
+    delete state.results[name];
+    if (state.currentResult === name) {
+      state.currentResult = null;
+      dom.preview.innerHTML = '';
+      dom.statusFile.textContent = '未选择文件';
+    }
+    renderHistory();
+    toast('已删除 ✓');
+  } else {
+    toast('删除失败: ' + res.error, true);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Modal: New file
+// ═══════════════════════════════════════════════════════════════
+function showNewFileModal(presetDir = '') {
+  // gather available dirs (existing category dirs + known dirs from snippets)
+  const dirSet = new Set();
+  for (const p of Object.keys(state.snippets)) {
+    const parts = p.split('/');
+    if (parts.length > 1) dirSet.add(parts.slice(0, -1).join('/'));
+  }
+  state.dirs.forEach(d => dirSet.add(d));
+
+  const dirOptions = ['', ...Array.from(dirSet).sort()].map(d =>
+    `<option value="${d}"${d === presetDir ? ' selected' : ''}>${d || '(根目录)'}</option>`
+  ).join('');
+
+  showModal('新建零件', `
+    <label>分类目录</label>
+    <select id="new-file-dir" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg);color:var(--text);font-size:13px;margin-bottom:12px;outline:none">${dirOptions}</select>
+    <label>零件名称（不含 .md）</label>
+    <input id="new-file-name" placeholder="例如: my-snippet">
+  `, [
+    { id: 'cancel', label: '取消' },
+    { id: 'ok', label: '创建', primary: true, onClick: async () => {
+      const dir = $('#new-file-dir').value;
+      const name = $('#new-file-name').value.trim();
+      if (!name) { toast('请输入名称', true); return false; }
+      const path = dir ? dir + '/' + name + '.md' : name + '.md';
+      if (path in state.snippets) { toast('零件已存在', true); return false; }
+      const data = { ...state.snippets, [path]: '' };
+      const res = await api('POST', '/api/save', { data });
+      if (res.ok) {
+        state.snippets = data;
+        selectFile(path);
+        renderAll();
+        toast('已创建 ✓');
+      } else {
+        toast('创建失败: ' + res.error, true);
+      }
+      return true;
+    }}
+  ]);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Modal: New folder
+// ═══════════════════════════════════════════════════════════════
+function showNewFolderModal() {
+  showModal('新建分类', `
+    <label>分类名称</label>
+    <input id="new-folder-name" placeholder="例如: 角色">
+  `, [
+    { id: 'cancel', label: '取消' },
+    { id: 'ok', label: '创建', primary: true, onClick: async () => {
+      const name = $('#new-folder-name').value.trim();
+      if (!name) { toast('请输入名称', true); return false; }
+      const res = await api('POST', '/api/mkdir', { dir: name });
+      if (res.ok) {
+        await loadAll();
+        renderAll();
+        toast('已创建 ✓');
+      } else {
+        toast('创建失败: ' + res.error, true);
+      }
+      return true;
+    }}
+  ]);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Modal: Insert reference
+// ═══════════════════════════════════════════════════════════════
+function showInsertRefModal() {
+  const list = Object.keys(state.snippets).sort().map(p => {
+    const name = p.replace('.md', '');
+    return `<option value="${name}">${name}</option>`;
+  }).join('');
+
+  showModal('插入引用', `
+    <label>选择零件</label>
+    <select id="insert-ref-sel" size="10" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg);color:var(--text);font-size:13px;outline:none">${list}</select>
+  `, [
+    { id: 'cancel', label: '取消' },
+    { id: 'ok', label: '插入', primary: true, onClick: () => {
+      const sel = $('#insert-ref-sel').value;
+      if (!sel) return false;
+      const ta = dom.editor;
+      const start = ta.selectionStart;
+      const end = ta.selectionEnd;
+      const text = `{{> ${sel} }}`;
+      ta.value = ta.value.substring(0, start) + text + ta.value.substring(end);
+      updatePreview();
+      ta.focus();
+      ta.setSelectionRange(start + text.length, start + text.length);
+      return true;
+    }}
+  ]);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Extract selection as new snippet
+// ═══════════════════════════════════════════════════════════════
+async function extractSelection() {
+  const ta = dom.editor;
+  const start = ta.selectionStart;
+  const end = ta.selectionEnd;
+  if (start === end) { toast('请先选中文字', true); return; }
+
+  const selected = ta.value.substring(start, end);
+
+  showModal('抽取为零件', `
+    <label>零件名称（不含 .md）</label>
+    <input id="extract-name" placeholder="例如: my-part">
+    <label>分类目录</label>
+    <select id="extract-dir" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg);color:var(--text);font-size:13px;outline:none">
+      <option value="">(根目录)</option>
+      ${(() => {
+        const dirSet = new Set();
+        for (const p of Object.keys(state.snippets)) {
+          const parts = p.split('/');
+          if (parts.length > 1) dirSet.add(parts.slice(0, -1).join('/'));
+        }
+        state.dirs.forEach(d => dirSet.add(d));
+        return Array.from(dirSet).sort().map(d => `<option value="${d}">${d}</option>`).join('');
+      })()}
+    </select>
+  `, [
+    { id: 'cancel', label: '取消' },
+    { id: 'ok', label: '抽取', primary: true, onClick: async () => {
+      const name = $('#extract-name').value.trim();
+      if (!name) { toast('请输入名称', true); return false; }
+      const dir = $('#extract-dir').value;
+      const path = dir ? dir + '/' + name + '.md' : name + '.md';
+      if (path in state.snippets) { toast('零件已存在', true); return false; }
+
+      const data = { ...state.snippets, [path]: selected };
+      const res = await api('POST', '/api/save', { data });
+      if (res.ok) {
+        state.snippets = data;
+        // replace selection with reference
+        const ref = `{{> ${path.replace('.md', '')} }}`;
+        ta.value = ta.value.substring(0, start) + ref + ta.value.substring(end);
+        updatePreview();
+        // save current file too
+        if (state.currentFile) {
+          const curData = { ...data };
+          curData[state.currentFile] = ta.value;
+          await api('POST', '/api/save', { data: curData });
+          state.snippets = curData;
+        }
+        renderAll();
+        toast('已抽取为零件 ✓');
+      } else {
+        toast('抽取失败: ' + res.error, true);
+      }
+      return true;
+    }}
+  ]);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Event handlers
+// ═══════════════════════════════════════════════════════════════
+
+// Search
+dom.search.addEventListener('input', () => {
+  state.searchQuery = dom.search.value.trim();
+  renderTree();
+});
+
+// Left panel clicks (tree + history)
+document.getElementById('tree-wrap').addEventListener('click', (e) => {
+  const folder = e.target.closest('.tree-folder');
+  const file = e.target.closest('.tree-file');
+  const act = e.target.closest('.tree-act');
+
+  if (act) {
+    e.stopPropagation();
+    const action = act.dataset.action;
+    if (action === 'new-file') showNewFileModal(act.dataset.dir);
+    else if (action === 'delete-file') {
+      if (confirm(`确定删除零件 "${act.dataset.file}"？`)) deleteSnippet(act.dataset.file);
+    }
+    else if (action === 'delete-dir') {
+      // find empty dir and delete it via rmdir equivalent
+      if (confirm(`确定删除分类 "${act.dataset.dir}"？`)) {
+        // Delete files in this dir
+        const prefix = act.dataset.dir + '/';
+        for (const p of Object.keys(state.snippets)) {
+          if (p.startsWith(prefix)) deleteSnippet(p);
+        }
+      }
+    }
+    return;
+  }
+
+  if (file) selectFile(file.dataset.file);
+  else if (folder) {
+    const dir = folder.dataset.dir;
+    state.collapsedDirs[dir] = !state.collapsedDirs[dir];
+    renderTree();
+  }
+});
+
+document.getElementById('history-wrap').addEventListener('click', (e) => {
+  const item = e.target.closest('.hist-item');
+  const act = e.target.closest('.tree-act');
+  if (act) {
+    e.stopPropagation();
+    if (confirm(`确定删除结果 "${act.dataset.result}"？`)) deleteResult(act.dataset.result);
+    return;
+  }
+  if (item) selectResult(item.dataset.result);
+});
+
+// Buttons
+$('#btn-save').addEventListener('click', save);
+$('#btn-save-result').addEventListener('click', saveResult);
+$('#btn-delete').addEventListener('click', () => {
+  if (state.currentFile) {
+    if (confirm(`确定删除 "${state.currentFile}"？`)) deleteSnippet(state.currentFile);
+  } else {
+    toast('请先选择一个零件', true);
+  }
+});
+$('#btn-new-file').addEventListener('click', () => showNewFileModal());
+$('#btn-new-folder').addEventListener('click', () => showNewFolderModal());
+
+// ── Theme toggle ─────────────────────────────────────────
+const themeToggle = $('#theme-toggle');
+const html = document.documentElement;
+
+function setTheme(t) {
+  html.setAttribute('data-theme', t);
+  themeToggle.textContent = t === 'dark' ? '☀️' : '🌙';
+  themeToggle.title = t === 'dark' ? '切换浅色主题' : '切换深色主题';
+  localStorage.setItem('prom-theme', t);
+}
+
+// Load saved theme
+const savedTheme = localStorage.getItem('prom-theme') || 'light';
+setTheme(savedTheme);
+
+themeToggle.addEventListener('click', () => {
+  const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  setTheme(next);
+});
+
+// Keyboard shortcuts
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.key === 's') { e.preventDefault(); save(); }
+  if (e.ctrlKey && e.key === 'k') { e.preventDefault(); dom.search.focus(); dom.search.select(); }
+});
+
+// Context menu on editor
+dom.editor.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  dom.ctxMenu.style.display = 'block';
+  dom.ctxMenu.style.left = e.clientX + 'px';
+  dom.ctxMenu.style.top = e.clientY + 'px';
+});
+
+document.addEventListener('click', () => {
+  dom.ctxMenu.style.display = 'none';
+});
+
+$('#ctx-insert-ref').addEventListener('click', (e) => {
+  e.stopPropagation();
+  dom.ctxMenu.style.display = 'none';
+  showInsertRefModal();
+});
+
+$('#ctx-extract').addEventListener('click', (e) => {
+  e.stopPropagation();
+  dom.ctxMenu.style.display = 'none';
+  extractSelection();
+});
+
+// Track editor changes — auto-update preview (debounced)
+let previewTimer;
+dom.editor.addEventListener('input', () => {
+  state.currentContent = dom.editor.value;
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(() => updatePreview(), 200);
+});
+
+// ── Split divider drag ────────────────────────────────────
+let isDragging = false;
+
+dom.divider.addEventListener('mousedown', (e) => {
+  isDragging = true;
+  dom.divider.classList.add('dragging');
+  document.body.style.cursor = 'col-resize';
+  document.body.style.userSelect = 'none';
+  e.preventDefault();
+});
+
+document.addEventListener('mousemove', (e) => {
+  if (!isDragging) return;
+  const editorWrap = document.getElementById('editor-wrap');
+  const rect = editorWrap.getBoundingClientRect();
+  const leftPane = document.getElementById('editor-pane');
+  const rightPane = document.getElementById('preview-pane');
+  const dividerWidth = 4;
+  const minWidth = 150;
+  let x = e.clientX - rect.left;
+  // clamp
+  if (x < minWidth) x = minWidth;
+  if (x > rect.width - minWidth - dividerWidth) x = rect.width - minWidth - dividerWidth;
+  leftPane.style.flex = 'none';
+  leftPane.style.width = x + 'px';
+  rightPane.style.flex = '1';
+});
+
+document.addEventListener('mouseup', () => {
+  if (!isDragging) return;
+  isDragging = false;
+  dom.divider.classList.remove('dragging');
+  document.body.style.cursor = '';
+  document.body.style.userSelect = '';
+});
+
+// Modal background click to close
+dom.modalBg.addEventListener('click', (e) => {
+  if (e.target === dom.modalBg) closeModal();
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Init
+// ═══════════════════════════════════════════════════════════════
+(async function init() {
+  try {
+    await loadAll();
+    renderAll();
+    // Select main.md by default if exists
+    if ('main.md' in state.snippets) selectFile('main.md');
+  } catch (e) {
+    console.error('Init error:', e);
+    toast('初始化失败: ' + e.message, true);
+  }
+})();
+</script>
+</body>
+</html>
