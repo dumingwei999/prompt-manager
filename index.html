@@ -816,13 +816,20 @@ async function saveResult() {
     ? expandTemplate(state.snippets[state.currentFile] || '')
     : expandTemplate(dom.editor.value);
 
-  // 结果文件名不含子目录路径（如 角色/code → 角色_code_v...）
+  // 结果文件名不含子目录路径（如 角色/code → 角色_code_20260610_2130）
+  const now = new Date();
+  const timeStr = now.getFullYear() +
+    String(now.getMonth() + 1).padStart(2, '0') +
+    String(now.getDate()).padStart(2, '0') + '_' +
+    String(now.getHours()).padStart(2, '0') +
+    String(now.getMinutes()).padStart(2, '0') +
+    String(now.getSeconds()).padStart(2, '0');
   const baseName = state.currentFile
     ? state.currentFile.replace('.md', '').replace(/\//g, '_')
     : '';
   const name = state.currentFile
-    ? baseName + '_v' + Date.now().toString(36)
-    : 'result_' + Date.now().toString(36);
+    ? baseName + '_' + timeStr
+    : 'result_' + timeStr;
 
   const res = await api('POST', '/api/save-result', { name, content });
   if (res.ok) {
