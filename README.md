@@ -1,149 +1,149 @@
-# Prompt 拆分组装工具
+# Prompt Composer
 
-把提示词像代码一样管理：拆成可复用的片段，用模板语法组装，一键导出。
+Manage prompts like code: break them into reusable pieces, assemble with template syntax, export in one click.
 
-## 快速开始
+## Quick Start
 
 ```bash
-python server.py          # 默认 8012 端口
-python server.py 8080     # 自定义端口
+python server.py          # default port 8012
+python server.py 8080     # custom port
 ```
 
 ---
 
-## 设计理念
+## Design Philosophy
 
-提示词工程的本质是**组合**。好的提示词由多个可复用零件拼装而成——角色定义、规则约束、输出格式、示例、上下文……
+Prompt engineering is fundamentally about **composition**. A great prompt is assembled from reusable parts — role definitions, rules, output formats, examples, context...
 
-本工具的模型很简单：
+This tool's model is simple:
 
 ```
-零件（Snippets）  ──组装──→  成品（Prompt）
-  可编辑、可复用              展开后的纯文本
+Snippets  ──assemble──→  Prompt
+  editable, reusable      expanded plain text
 ```
 
-只有两个概念，没有多余的东西。
+Just two concepts, nothing extra.
 
 ---
 
-## 界面
+## Interface
 
 ```
 ┌────────────┬───────────────────────────────────────────────┐
-│  零件库     │  📝 Edit          │  👁 Preview               │
-│            │                   │                           │
-│  🔍        │  ┌───────────────┐│  ┌──────────────────────┐ │
-│  🌙        │  │               ││  │                      │ │
-│  📁 角色    │  │               ││  │                      │ │
-│   └ code   │  │   编辑器       ││  │   实时预览             │ │
-│  📁 约束    │  │               ││  │   (模板展开后)         │ │
-│   └ rules  │  │               ││  │                      │ │
-│  📁 格式    │  │               ││  │                      │ │
-│  📄 main   │  └───────────────┘│  └──────────────────────┘ │
-│            │                   │                           │
-│  [+ 新建]  │  ← 可拖拽调整宽度 → │                           │
-│            │                                      │
-│ ────────── │  [💾 保存] [📥 存为结果] [🗑 删除]    │
-│  历史结果   │                                      │
-│  └ result1 │                                      │
-│  └ result2 │                                      │
+│  Snippets   │  📝 Edit          │  👁 Preview              │
+│             │                   │                          │
+│  🔍         │  ┌───────────────┐│  ┌─────────────────────┐ │
+│  🌙         │  │               ││  │                     │ │
+│  📁 Role    │  │               ││  │                     │ │
+│   └ code    │  │   Editor      ││  │   Live Preview      │ │
+│  📁 Rules   │  │               ││  │   (expanded)        │ │
+│   └ rules   │  │               ││  │                     │ │
+│  📁 Format  │  │               ││  │                     │ │
+│  📄 main    │  └───────────────┘│  └─────────────────────┘ │
+│             │                   │                          │
+│  [+ New]    │  ← draggable →    │                          │
+│             │                                      │
+│ ─────────── │  [💾 Save] [📥 Export] [🗑 Delete]   │
+│  History    │                                      │
+│  └ result1  │                                      │
+│  └ result2  │                                      │
 └────────────┴──────────────────────────────────────┘
 ```
 
-**两栏布局，左右分屏：**
+**Two-column, split-screen:**
 
-- **左边**：零件库（树形，可搜索，可新建）+ 历史结果列表 + 主题切换按钮
-- **右边**：Edit / Preview 分屏
-  - 左半：编辑器，写内容，用 `{{> 零件名 }}` 引用零件
-  - 右半：实时预览，自动展开模板，无需手动切换
+- **Left**: snippet library (tree view, searchable, add new) + history results + theme toggle
+- **Right**: Edit / Preview split panes
+  - Left half: editor — write content, use `{{> snippet_name }}` to reference snippets
+  - Right half: live preview — auto-expanded template, no manual switching needed
 
-中间分隔条可拖拽调整宽度。输入时预览实时更新（200ms 防抖）。点击零件 → 编辑器加载内容、预览同步展开。点击结果 → 预览显示编译后的成品。
+The divider is draggable. Preview updates in real-time (200ms debounce). Click a snippet → editor loads content, preview syncs. Click a result → preview shows the compiled output.
 
 ---
 
-## 数据模型
+## Data Model
 
 ```
 prom/
-├── sucai/             ← 零件库（可编辑的源文件）
-│   ├── main.md        ← 入口模板，通过 {{> }} 组装零件
-│   ├── 角色/          ← 分类：角色定义
+├── sucai/             ← snippet library (editable source files)
+│   ├── main.md        ← entry template, assembles snippets via {{> }}
+│   ├── role/          ← category: role definitions
 │   │   └── code.md
-│   ├── 约束/          ← 分类：规则约束
+│   ├── rules/         ← category: constraints
 │   │   └── rules.md
-│   └── 格式/          ← 分类：输出格式
+│   └── format/        ← category: output format
 │       └── output.md
-└── result/            ← 历史结果（组装后的纯文本）
+└── result/            ← history results (assembled plain text)
     ├── v1.md
     └── v2.md
 ```
 
-**零件和结果都是 .md 文件，直接存在磁盘上，不需要数据库。**
+**Snippets and results are just .md files on disk — no database needed.**
 
 ---
 
-## 模板语法
+## Template Syntax
 
 ```
-                    引用根目录零件
+                    reference root-level snippet
                     ↓
-你是一个 {{> 角色/code }}          →  你是一个 专业的Java专家...
+You are a {{> role/code }}          →  You are a professional Python developer...
                     ↑
-                    引用子目录零件（路径用 / 分隔）
+                    reference nested snippet (use / as separator)
 ```
 
-规则：
-- `{{> 零件名 }}` 引用同名 .md 文件（自动去后缀）
-- 支持嵌套：零件内部可以引用其他零件
-- 组装时递归展开，检测循环引用
-- 路径分隔符统一用 `/`
+Rules:
+- `{{> snippet_name }}` references the `.md` file with the same name (extension auto-stripped)
+- Supports nesting: snippets can reference other snippets
+- Recursive expansion with circular reference detection
+- Always use `/` as path separator
 
 ---
 
-## 交互设计
+## Interaction Design
 
-### 核心操作
+### Core Operations
 
-| 操作 | 怎么做 |
-|------|--------|
-| **新建零件** | 左侧点 ＋，选分类，输入名 |
-| **新建分类** | 左侧点 📁，输入分类名，确认 |
-| **编辑零件** | 左侧点击零件 → 右侧编辑器编辑 |
-| **引用零件** | 编辑器里写 `{{> 零件名 }}`，或右键菜单选择插入 |
-| **抽取为新零件** | 编辑器中选中文字 → 右键"抽取为零件" → 自动替换为 `{{> }}` |
-| **预览组装** | 右侧 Preview 面板实时自动展开，无需手动操作 |
-| **保存** | Ctrl+S 或点保存按钮 |
-| **存为结果** | 点"存为结果"按钮，保存展开后的完整 Prompt |
-| **切换主题** | 左侧工具栏点 🌙/☀️ 按钮切换浅色/深色 |
+| Operation | How |
+|-----------|-----|
+| **New snippet** | Click ＋ in the left panel, choose category, enter name |
+| **New category** | Click 📁, enter category name, confirm |
+| **Edit snippet** | Click snippet in tree → editor loads on the right |
+| **Insert reference** | Type `{{> snippet_name }}` in editor, or right-click → Insert Reference |
+| **Extract as snippet** | Select text → right-click → "Extract as Snippet" → auto-replaced with `{{> }}` |
+| **Preview** | Right-side Preview pane updates automatically in real-time |
+| **Save** | Ctrl+S or click Save button. Circular references are blocked before saving |
+| **Export result** | Click "Export Result" to save the expanded prompt |
+| **Toggle theme** | Click 🌙/☀️ button in the left toolbar to switch light/dark |
 
-### 快捷键
+### Keyboard Shortcuts
 
-| 快捷键 | 操作 |
-|--------|------|
-| `Ctrl+S` | 保存当前零件 |
-| `Ctrl+K` | 聚焦搜索框 |
+| Shortcut | Action |
+|----------|--------|
+| `Ctrl+S` | Save current snippet |
+| `Ctrl+K` | Focus search box |
 
 ---
 
 ## API
 
-后端只做文件读写，不存状态：
+The backend only does file I/O — no state stored:
 
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| `GET` | `/api/load` | 读取 sucai/ 所有 .md → `{路径: 内容}` |
-| `GET` | `/api/dirs` | 返回 sucai/ 空目录列表 |
-| `POST` | `/api/save` | 全量保存素材 |
-| `POST` | `/api/mkdir` | 创建分类目录 |
-| `POST` | `/api/delete-sucai` | 删除零件 |
-| `GET` | `/api/load-results` | 读取 result/ 所有 .md |
-| `POST` | `/api/save-result` | 保存单条结果 |
-| `POST` | `/api/delete-result` | 删除结果 |
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/load` | Read all `.md` files from `sucai/` → `{path: content}` |
+| `GET` | `/api/dirs` | List empty subdirectories in `sucai/` |
+| `POST` | `/api/save` | Save all snippets (full save) |
+| `POST` | `/api/mkdir` | Create a category directory |
+| `POST` | `/api/delete-sucai` | Delete a snippet |
+| `GET` | `/api/load-results` | Read all `.md` files from `result/` |
+| `POST` | `/api/save-result` | Save a single result |
+| `POST` | `/api/delete-result` | Delete a result |
 
 ---
 
-## 技术选择
+## Tech Stack
 
-- **后端**：Python 标准库 `http.server`，零依赖，不到 200 行
-- **前端**：单文件 HTML，无框架，原生 JS
-- **存储**：文件系统，`.md` 纯文本，可直接用编辑器打开查看
+- **Backend**: Python stdlib `http.server`, zero dependencies, under 200 lines
+- **Frontend**: Single-file HTML, no framework, vanilla JavaScript
+- **Storage**: File system, `.md` plain text — open with any editor
